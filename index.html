@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SL Chatbot</title>
+  <style>
+    /* -----------------------
+       Design system (CSS vars)
+    -------------------------*/
+    :root{
+      --bg: #0b0f17;
+      --surface: #111827;
+      --surface-2: #0f172a;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent-1: #7c3aed;/* purple */
+      --accent-2: #06b6d4;/* cyan */
+      --accent-3: #f59e0b;/* amber */
+      --ring: #22d3ee;
+      --bot: linear-gradient(135deg,var(--accent-1),var(--accent-2));
+      --user: linear-gradient(135deg,#22c55e,#4ade80);
+      --radius: 16px;
+      --glass: rgba(255,255,255,0.06);
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+
+    @media (prefers-color-scheme: light){
+      :root{ --bg:#f1f5f9; --surface:#ffffff; --surface-2:#f8fafc; --text:#0f172a; --muted:#475569; }
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans", "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color:var(--text);
+      background: radial-gradient(1200px 800px at 10% -10%, rgba(124,58,237,.25),transparent 60%),
+                  radial-gradient(800px 600px at 110% 10%, rgba(6,182,212,.25),transparent 60%),
+                  radial-gradient(900px 650px at 50% 120%, rgba(245,158,11,.2),transparent 60%),
+                  var(--bg);
+      overflow:hidden;
+    }
+
+    /* Subtle animated accent orbs */
+    .orb{position:absolute; filter:blur(40px); opacity:.35; pointer-events:none; mix-blend:screen}
+    .orb.one{ width:520px;height:520px; left:-120px; top:-120px; background:radial-gradient(circle at 30% 30%, #7c3aed,transparent 60%); animation: float 14s ease-in-out infinite; }
+    .orb.two{ width:420px;height:420px; right:-100px; top:40px; background:radial-gradient(circle at 70% 20%, #06b6d4,transparent 60%); animation: float 18s ease-in-out infinite reverse; }
+    .orb.three{ width:500px;height:500px; left:40%; bottom:-150px; background:radial-gradient(circle at 50% 50%, #f59e0b,transparent 60%); animation: float 22s ease-in-out infinite; }
+    @keyframes float{ 0%,100%{ transform:translateY(0) } 50%{ transform:translateY(-20px) } }
+
+    /* App shell */
+    .wrap{ display:grid; grid-template-rows:auto 1fr auto; height:100%; max-width:1100px; margin:0 auto; padding:20px; position:relative; }
+
+    header{ display:flex; align-items:center; gap:14px; padding:12px 16px; border-radius:var(--radius);
+      background:linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03)); backdrop-filter: blur(10px); box-shadow:var(--shadow); }
+    header .logo{ width:40px;height:40px;border-radius:12px; background:var(--bot); display:grid;place-items:center; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+    header .logo svg{ width:22px;height:22px; }
+    header .title{ font-weight:700; letter-spacing:.2px; }
+    header .sub{ color:var(--muted); font-size:.9rem }
+    header .spacer{ flex:1 }
+    header .controls{ display:flex; gap:8px; align-items:center }
+    .btn{ border:1px solid rgba(255,255,255,.12); background:var(--glass); color:var(--text); padding:8px 12px; border-radius:12px; font-weight:600; cursor:pointer; transition:transform .12s ease, background .2s ease, border-color .2s ease; }
+    .btn:hover{ transform:translateY(-1px); border-color:rgba(255,255,255,.2) }
+
+    /* Chat area */
+    .chat{ position:relative; overflow:hidden; border-radius:var(--radius); background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); box-shadow:var(--shadow); }
+    .scroll{ height:100%; overflow:auto; padding:18px; scroll-behavior:smooth; }
+
+    .msg{ display:flex; gap:10px; margin:10px 0; }
+    .msg .bubble{ max-width:min(78ch, 78%); padding:12px 14px; border-radius:14px; line-height:1.45; position:relative; border:1px solid rgba(255,255,255,.1); backdrop-filter: blur(6px); }
+    .msg.user{ flex-direction:row-reverse }
+
+    .avatar{ width:36px;height:36px;border-radius:10px; display:grid;place-items:center; flex:0 0 auto; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+    .avatar.bot{ background:var(--bot) }
+    .avatar.user{ background:var(--user) }
+
+    .bubble.bot{ background:linear-gradient(180deg, rgba(6,182,212,.10), rgba(124,58,237,.08)); }
+    .bubble.user{ background:linear-gradient(180deg, rgba(34,197,94,.12), rgba(74,222,128,.10)); }
+
+    /* typing indicator */
+    .typing{ display:inline-flex; gap:6px; align-items:center }
+    .dot{ width:6px;height:6px;border-radius:999px; background:currentColor; opacity:.6; animation: bounce 1.2s infinite ease-in-out; }
+    .dot:nth-child(2){ animation-delay:.15s }
+    .dot:nth-child(3){ animation-delay:.3s }
+    @keyframes bounce{ 0%,100%{ transform:translateY(0); opacity:.35 } 50%{ transform:translateY(-4px); opacity:1 } }
+
+    /* Composer */
+    .composer{ display:flex; gap:10px; padding:14px; background:linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03)); border-radius:var(--radius); box-shadow:var(--shadow); }
+    .composer .input{ flex:1; display:flex; align-items:center; gap:10px; background:rgba(255,255,255,.06); padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,.12); }
+    textarea{ width:100%; resize:none; max-height:160px; height:42px; border:0; outline:0; background:transparent; color:var(--text); font:inherit; }
+    .send{ min-width:44px; border-radius:12px; }
+
+    /* Settings panel */
+    dialog{ width:min(720px, 95vw); border:1px solid rgba(255,255,255,.12); border-radius:18px; background:linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.04)); color:var(--text); box-shadow:var(--shadow); }
+    dialog::backdrop{ background:rgba(0,0,0,.4) }
+    .grid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px }
+    .field{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); padding:12px; border-radius:12px }
+    .field label{ display:block; font-weight:700; margin-bottom:6px }
+    .note{ color:var(--muted); font-size:.9rem }
+
+    /* Utility */
+    .hidden{ display:none }
+    .sr-only{ position:absolute; width:1px;height:1px; padding:0;margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
+  </style>
+</head>
+<body>
+  <!-- animated background accents -->
+  <div class="orb one"></div>
+  <div class="orb two"></div>
+  <div class="orb three"></div>
+
+  <div class="wrap">
+    <header>
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>
+          <circle cx="12" cy="12" r="5"/>
+        </svg>
+      </div>
+      <div>
+        <div class="title">Nova Chat • HTML/CSS/JS</div>
+        <div class="sub">Colorful • Animated • Sinhala & English • API‑agnostic</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="controls">
+        <button class="btn" id="btnClear" title="Clear chat">Clear</button>
+        <button class="btn" id="btnSettings" title="Settings">Settings</button>
+        <button class="btn" id="btnExport" title="Export chat as JSON">Export</button>
+      </div>
+    </header>
+
+    <main class="chat">
+      <div id="scroll" class="scroll" aria-live="polite" aria-busy="false"></div>
+    </main>
+
+    <footer class="composer">
+      <div class="input">
+        <label class="sr-only" for="text">Message</label>
+        <textarea id="text" placeholder="Ask in English or සිංහල… Press Enter to send, Shift+Enter for new line."></textarea>
+        <button class="btn" id="btnMic" title="Voice input (browser permitting)">🎤</button>
+      </div>
+      <button class="btn send" id="btnSend">Send ⮞</button>
+    </footer>
+  </div>
+
+  <!-- Settings Dialog -->
+  <dialog id="dlg">
+    <form method="dialog">
+      <h2 style="margin:6px 0 12px 0">Settings</h2>
+      <div class="grid">
+        <div class="field">
+          <label>Primary Gradient</label>
+          <input type="color" id="c1" value="#7c3aed"> <input type="color" id="c2" value="#06b6d4">
+          <div class="note">Controls bot avatar + accents.</div>
+        </div>
+        <div class="field">
+          <label>User Bubble Gradient</label>
+          <input type="color" id="c3" value="#22c55e"> <input type="color" id="c4" value="#4ade80">
+        </div>
+        <div class="field">
+          <label>Motion</label>
+          <select id="motion">
+            <option value="on" selected>On</option>
+            <option value="off">Reduce motion</option>
+          </select>
+          <div class="note">Respect users who prefer reduced motion.</div>
+        </div>
+        <div class="field">
+          <label>Font Size</label>
+          <input id="font" type="range" min="14" max="20" value="16" />
+        </div>
+        <div class="field">
+          <label>API Provider</label>
+          <select id="provider">
+            <option value="none" selected>None (demo mode)</option>
+            <option value="openai">OpenAI (Responses API)</option>
+            <option value="gemini">Google Gemini (Generative Language)</option>
+          </select>
+          <div class="note">Plug your API key below (stored in <code>localStorage</code> for demo only).</div>
+        </div>
+        <div class="field">
+          <label>API Key</label>
+          <input id="apikey" type="password" placeholder="sk-… or AI…" style="width:100%">
+          <div class="note">Never ship keys to the client in production. Use a server proxy.</div>
+        </div>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end">
+        <button class="btn">Close</button>
+        <button class="btn" id="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    // -----------------------------
+    // Utilities
+    // -----------------------------
+    const $ = sel => document.querySelector(sel);
+    const elScroll = $('#scroll');
+    const elText = $('#text');
+
+    // Auto-resize textarea
+    function autosize(){ this.style.height = '42px'; this.style.height = Math.min(this.scrollHeight, 160) + 'px'; }
+    elText.addEventListener('input', autosize);
+
+    // Send on Enter (but allow Shift+Enter)
+    elText.addEventListener('keydown', e => {
+      if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+    });
+
+    $('#btnSend').addEventListener('click', send);
+    $('#btnClear').addEventListener('click', () => { elScroll.innerHTML=''; addBot("Chat cleared. How can I help you today?"); saveHistory(); });
+    $('#btnExport').addEventListener('click', exportChat);
+
+    // Settings dialog
+    const dlg = $('#dlg');
+    $('#btnSettings').addEventListener('click', () => { loadSettings(); dlg.showModal(); });
+    $('#save').addEventListener('click', (e)=>{ e.preventDefault(); saveSettings(); dlg.close(); })
+
+    // Mic (Web Speech API)
+    const srSupported = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
+    if(!srSupported){ $('#btnMic').disabled = true; $('#btnMic').title = 'Speech recognition not supported in this browser'; }
+    $('#btnMic').addEventListener('click', voiceToText);
+
+    // Chat state
+    const history = []; // {role:'user'|'assistant', content:string}
+
+    // Boot: welcome message
+    addBot("👋 Hi! I'm <b>Nova</b>. Ask me anything in English or <b>සිංහල</b>.\n\nTip: open <b>Settings</b> to choose an API provider and drop your key (for demo use).\n\nTry: <i>\"Explain JavaScript promises with an example\"</i> or <i>\"JavaScript වාක්‍යයක් සිංහලට අනුවාද කරන්න\"</i>.");
+
+    // -----------------------------
+    // Message helpers
+    // -----------------------------
+    function addMsg(role, html){
+      const wrap = document.createElement('div');
+      wrap.className = `msg ${role}`;
+      wrap.innerHTML = `
+        <div class="avatar ${role === 'user' ? 'user' : 'bot'}">${role==='user' ? '🧑' : '🤖'}</div>
+        <div class="bubble ${role==='user' ? 'user' : 'bot'}">${html}</div>
+      `;
+      elScroll.appendChild(wrap);
+      elScroll.setAttribute('aria-busy','false');
+      elScroll.scrollTop = elScroll.scrollHeight;
+      saveHistory();
+      return wrap.querySelector('.bubble');
+    }
+
+    function addBot(html){ return addMsg('assistant', html); }
+    function addUser(html){ return addMsg('user', html); }
+
+    function showTyping(){
+      const el = addBot(`<span class="typing"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>`);
+      el.dataset.typing = 'true';
+      return el;
+    }
+
+    function replaceTyping(el, html){ el.innerHTML = html; delete el.dataset.typing; }
+
+    // Simple Markdown-ish rendering (bold, italic, code, line breaks)
+    function render(text){
+      const esc = text.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+      return esc
+        .replace(/\*\*(.*?)\*\*/g,'<b>$1</b>')
+        .replace(/\*(.*?)\*/g,'<i>$1</i>')
+        .replace(/`([^`]+)`/g,'<code>$1</code>')
+        .replace(/\n/g,'<br>');
+    }
+
+    // Streaming writer
+    async function streamInto(el, text, delay=8){
+      el.innerHTML = '';
+      for(const ch of text){
+        el.innerHTML += ch === '\n' ? '<br>' : ch;
+        elScroll.scrollTop = elScroll.scrollHeight;
+        if(delay) await new Promise(r=>setTimeout(r, delay));
+      }
+    }
+
+    // -----------------------------
+    // Core: send & LLM adapter
+    // -----------------------------
+    async function send(){
+      const raw = elText.value.trim();
+      if(!raw) return;
+      const userEl = addUser(render(raw));
+      elText.value = ''; autosize.call(elText);
+
+      // Typing indicator
+      const typingEl = showTyping();
+
+      try{
+        const {provider, key} = getProvider();
+        let reply = '';
+
+        if(provider === 'openai' && key){
+          reply = await callOpenAI(raw, key);
+        } else if(provider === 'gemini' && key){
+          reply = await callGemini(raw, key);
+        } else {
+          // Demo offline answer: echo + helpful tip
+          reply = demoAnswer(raw);
+        }
+
+        replaceTyping(typingEl, render(reply));
+        history.push({role:'user', content:raw},{role:'assistant', content:reply});
+        saveHistory();
+      }catch(err){
+        console.error(err);
+        replaceTyping(typingEl, render('⚠️ <b>Error:</b> ' + (err.message||err)));
+      }
+    }
+
+    function demoAnswer(q){
+      const tips = [
+        'Tip: Open <b>Settings</b> → select an API provider to get real answers.',
+        'Shift+Enter adds a new line. Enter sends the message.',
+        'Use the <b>Export</b> button to save your chat as JSON.'
+      ];
+      const t = tips[Math.floor(Math.random()*tips.length)];
+      return `You said: \n\n> ${q}\n\n${t}`;
+    }
+
+    // OpenAI Responses API (browser fetch via proxy recommended)
+    async function callOpenAI(prompt, key){
+      const res = await fetch('https://api.openai.com/v1/responses',{
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'Authorization':`Bearer ${key}` },
+        body: JSON.stringify({
+          model:'gpt-4o-mini',
+          input: [
+            { role:'system', content:'You are Nova, a helpful bilingual (English & Sinhala) web assistant.' },
+            { role:'user', content: prompt }
+          ]
+        })
+      });
+      if(!res.ok){ throw new Error('OpenAI: ' + res.status + ' ' + (await res.text())); }
+      const data = await res.json();
+      // Find first text output
+      const out = data.output || data;
+      const text = Array.isArray(out) ? (out.find(x=>x.type==='output_text')?.content[0].text || '') : '';
+      return text || 'No content returned.';
+    }
+
+    // Google Gemini (Generative Language API) – simple text call
+    async function callGemini(prompt, key){
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${key}`;
+      const res = await fetch(url,{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ contents:[{ role:'user', parts:[{text:prompt}] }] })
+      });
+      if(!res.ok){ throw new Error('Gemini: ' + res.status + ' ' + (await res.text())); }
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.map(p=>p.text).join('\n') || 'No content returned.';
+      return text;
+    }
+
+    // -----------------------------
+    // Voice input (Sinhala/English)
+    // -----------------------------
+    function voiceToText(){
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if(!SR) return;
+      const rec = new SR();
+      rec.lang = 'en-US'; // or 'si-LK' – many browsers lack Sinhala; user can switch OS lang
+      rec.interimResults = true;
+      rec.onresult = (e)=>{
+        let text = '';
+        for(const r of e.results){ text += r[0].transcript; }
+        elText.value = text; autosize.call(elText);
+      };
+      rec.onend = ()=> elText.focus();
+      rec.start();
+    }
+
+    // -----------------------------
+    // Settings + Theming
+    // -----------------------------
+    function loadSettings(){
+      const s = JSON.parse(localStorage.getItem('nova-settings')||'{}');
+      $('#c1').value = s.c1 || '#7c3aed';
+      $('#c2').value = s.c2 || '#06b6d4';
+      $('#c3').value = s.c3 || '#22c55e';
+      $('#c4').value = s.c4 || '#4ade80';
+      $('#motion').value = s.motion || 'on';
+      $('#font').value = s.font || 16;
+      $('#provider').value = s.provider || 'none';
+      $('#apikey').value = s.apiKey || '';
+    }
+
+    function saveSettings(){
+      const s = {
+        c1: $('#c1').value, c2: $('#c2').value, c3: $('#c3').value, c4: $('#c4').value,
+        motion: $('#motion').value, font: +$('#font').value,
+        provider: $('#provider').value, apiKey: $('#apikey').value
+      };
+      localStorage.setItem('nova-settings', JSON.stringify(s));
+      applyTheme(s);
+    }
+
+    function getProvider(){
+      const s = JSON.parse(localStorage.getItem('nova-settings')||'{}');
+      return { provider: s.provider || 'none', key: s.apiKey || '' };
+    }
+
+    function applyTheme(s){
+      document.documentElement.style.setProperty('--accent-1', s.c1);
+      document.documentElement.style.setProperty('--accent-2', s.c2);
+      document.documentElement.style.setProperty('--user', `linear-gradient(135deg, ${s.c3}, ${s.c4})`);
+      document.body.style.fontSize = (s.font||16) + 'px';
+      const reduce = s.motion === 'off';
+      for(const el of document.querySelectorAll('.orb')){ el.style.animationPlayState = reduce ? 'paused' : 'running'; }
+    }
+
+    // Persist chat
+    function saveHistory(){ localStorage.setItem('nova-history', elScroll.innerHTML); }
+    function loadHistory(){ const h = localStorage.getItem('nova-history'); if(h) elScroll.innerHTML = h; }
+    function exportChat(){
+      const items = [...document.querySelectorAll('.msg')].map(m=>({
+        role: m.classList.contains('user')?'user':'assistant',
+        html: m.querySelector('.bubble').innerHTML
+      }));
+      const blob = new Blob([JSON.stringify({exportedAt:new Date().toISOString(), items}, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), {href:url, download:'nova-chat-export.json'});
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    // Initialize theme & history
+    loadHistory();
+    applyTheme(JSON.parse(localStorage.getItem('nova-settings')||'{}'));
+  </script>
+</body>
+</html>
